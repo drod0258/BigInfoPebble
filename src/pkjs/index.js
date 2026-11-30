@@ -211,6 +211,16 @@ function subscribeToWeather() {
     },
     onError: function(err) {
       console.log('Weather unavailable: ' + err.code + ' ' + err.message);
+      if (!latestWeather || 
+          latestWeather.TEMPERATURE !== 200 ||
+          latestWeather.CONDITION !== 8) {
+        latestWeather = {
+          'TEMPERATURE': 200,
+          'TEMPERATURE_UNIT': 0,
+          'CONDITION': 8
+        };
+        sendWeather();
+      }
     }
   });
 }
@@ -246,7 +256,7 @@ function subscribeToBattery() {
       }
     },
     onError: function(err) {
-      console.log('Weather unavailable: ' + err.code + ' ' + err.message);
+      console.log('Battery unavailable: ' + err.code + ' ' + err.message);
     }
   });
 }
@@ -295,8 +305,8 @@ function subscribeToSun() {
         'SUNRISE': 0,
         'SUNSET': 2400
       };
+      sendSun();
     }
-    sendSun();
     return;
   }
   console.log('Using ' + selectedSource.plugin.name + "'s " + selectedSource.category + '/' + selectedSource.item + ' for sun data');
@@ -318,8 +328,8 @@ function subscribeToSun() {
             'SUNRISE': 0,
             'SUNSET': 2400
           };
+          sendSun();
         }
-        sendSun();
         return;
       }
 
@@ -336,8 +346,8 @@ function subscribeToSun() {
             'SUNRISE': 0,
             'SUNSET': 2400
           };
+          sendSun();
         }
-        sendSun();
         return;
       }
       // useful debug logs showing source data format
@@ -369,6 +379,15 @@ function subscribeToSun() {
     },
     onError: function(err) {
       console.log('Sun data unavailable: ' + err.code + ' ' + err.message);
+      if (!latestSun || 
+          latestSun.SUNRISE !== 0 ||
+          latestSun.SUNSET !== 2400) {
+        latestSun = {
+          'SUNRISE': 0,
+          'SUNSET': 2400
+        };
+        sendSun();
+      }
     }
   });
 }
@@ -411,8 +430,8 @@ function subscribeToMoon() {
     console.log('No compatible moon plugin found!');
     if (!latestMoon || latestMoon.MOONPHASE !== 29) {
       latestMoon = { 'MOONPHASE': 29 };
+      sendMoon();
     }
-    sendMoon();
     return;
   }
   console.log('Using ' + selectedSource.plugin.name + "'s " + selectedSource.category + '/' + selectedSource.item + ' for moon data');
@@ -429,8 +448,8 @@ function subscribeToMoon() {
         console.log('Moon phase unavailable');
         if (!latestMoon || latestMoon.MOONPHASE !== 29) {
           latestMoon = { 'MOONPHASE': 29 };
+          sendMoon();
         }
-        sendMoon();
         return;
       }
 
@@ -442,8 +461,8 @@ function subscribeToMoon() {
         console.log('Moon phase unavailable');
         if (!latestMoon || latestMoon.MOONPHASE !== 29) {
           latestMoon = { 'MOONPHASE': 29 };
+          sendMoon();
         }
-        sendMoon();
         return;
       }
       // useful debug logs showing source data format
@@ -456,8 +475,8 @@ function subscribeToMoon() {
         console.log('Moon phase unavailable');
         if (!latestMoon || latestMoon.MOONPHASE !== 29) {
           latestMoon = { 'MOONPHASE': 29 };
+          sendMoon();
         }
-        sendMoon();
         return;
       }
       if (!latestMoon || latestMoon.MOONPHASE !== moonPhase) {
@@ -468,6 +487,10 @@ function subscribeToMoon() {
     },
     onError: function(err) {
       console.log('Moon data unavailable: ' + err.code + ' ' + err.message);
+      if (!latestMoon || latestMoon.MOONPHASE !== 29) {
+        latestMoon = { 'MOONPHASE': 29 };
+        sendMoon();
+      }
     }
   });
 }
