@@ -339,14 +339,15 @@ module.exports = [
       },
       {
         "type": "text",
-        "defaultValue": "Hourly Notification"
+        "defaultValue": "Hourly Notification",
+        "capabilities": ["SPEAKER"]
       },
       {
         "type": "toggle",
         "messageKey": "PeriodicSound",
         "label": "  - Sound",
         "defaultValue": false,
-        "capabilities": ["NOT_PLATFORM_APLITE", "NOT_PLATFORM_BASALT", "NOT_PLATFORM_CHALK", "NOT_PLATFORM_DIORITE", "NOT_PLATFORM_GABBRO"]
+        "capabilities": ["SPEAKER"]
       },
       {
         "type": "text",
@@ -363,7 +364,7 @@ module.exports = [
         "messageKey": "BluetoothSound",
         "label": "  - Sound",
         "defaultValue": false,
-        "capabilities": ["NOT_PLATFORM_APLITE", "NOT_PLATFORM_BASALT", "NOT_PLATFORM_CHALK", "NOT_PLATFORM_DIORITE", "NOT_PLATFORM_GABBRO"]
+        "capabilities": ["SPEAKER"]
       }
     ]
   },
