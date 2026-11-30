@@ -538,28 +538,3 @@ Pebble.addEventListener('webviewclosed', function(e) {
     syncSubscriptions(readClaySettings());
   }
 });
-
-// Listen for when an AppMessage is received
-Pebble.addEventListener('appmessage',
-  function(e) {
-    console.log('AppMessage received!');
-    var dict = e.payload;
-
-    // Check if this is a sun info refresh request
-    if (dict['REQUEST_SUN']) {
-      sendSun();
-    }
-    // Check if this is a moon info refresh request
-    if (dict['REQUEST_MOON']) {
-      sendMoon();
-    }
-    // Check if this is a weather refresh request
-    if (dict['REQUEST_WEATHER']) {
-      sendWeather();
-    }
-    // Check if this is a battery refresh request
-    if (dict['REQUEST_BATTERY']) {
-      sendBattery();
-    }
-  }
-);
