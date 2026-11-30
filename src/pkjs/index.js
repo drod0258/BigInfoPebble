@@ -545,6 +545,32 @@ function readClaySettings() {
   }
 }
 
+function sendSavedClaySettings() {
+  var savedSettings = readClaySettings();
+  var currentSettings = {};
+  function collectSettings(items) {
+    items.forEach(function(item) {
+      if (item.messageKey &&
+          Object.prototype.hasOwnProperty.call(savedSettings, item.messageKey)) {
+        currentSettings[item.messageKey] = savedSettings[item.messageKey];
+      }
+      if (item.items) {
+        collectSettings(item.items);
+      }
+    });
+  }
+  collectSettings(clayConfig);
+  var settings = Clay.prepareSettingsForAppMessage(currentSettings);
+  Pebble.sendAppMessage(settings,
+    function() {
+      console.log('Saved settings sent to watch!');
+    },
+    function(error) {
+      console.log('Failed to send saved settings to watch: ' + JSON.stringify(error));
+    }
+  );
+}
+
 // Listen for when the watchface is opened
 Pebble.addEventListener('ready',
   function(e) {
@@ -561,3 +587,17 @@ Pebble.addEventListener('webviewclosed', function(e) {
     syncSubscriptions(readClaySettings());
   }
 });
+
+// Listen for when an AppMessage is received
+Pebble.addEventListener('appmessage',
+  function(e) {
+    console.log('AppMessage received!');
+    var dict = e.payload;
+    
+    // Check if this is a settings refresh request
+    if (dict['REQUEST_SETTINGS']) {
+      console.log('Watch requested saved settings');
+      sendSavedClaySettings();
+    }
+  }
+);

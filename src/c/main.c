@@ -75,6 +75,7 @@ typedef struct ClaySettings {
 // An instance of the struct
 static ClaySettings settings;
 static bool s_js_ready;
+static bool s_request_settings;
 
 static Window *s_main_window;
 static TextLayer *s_time_layer;
@@ -226,6 +227,15 @@ static char* moon_phase[] ={
   "\U0000F07B", // 'unknown': 29,
 };
 
+// Request phone-side Clay settings
+static void prv_request_settings() {
+  DictionaryIterator *iter;
+  app_message_outbox_begin(&iter);
+  dict_write_uint8(iter, MESSAGE_KEY_REQUEST_SETTINGS, 1);
+  app_message_outbox_send();
+  s_request_settings = false;
+}
+
 // Save settings to persistent storage
 static void prv_save_settings() {
   persist_write_data(SETTINGS_KEY, &settings, sizeof(settings));
@@ -239,10 +249,10 @@ static void prv_load_settings() {
   if (persist_get_size(SETTINGS_KEY) == sizeof(settings)) {
     persist_read_data(SETTINGS_KEY, &settings, sizeof(settings));
   } else {
-    // Replace missing or outdated data with defaults in the current format
-    // The config page will still retain users old settings
-    // Users just need to open the config page and re-save
-    prv_save_settings();
+    s_request_settings = true;
+    if (s_js_ready && s_request_settings) {
+      prv_request_settings();
+    }
   }
 }
 
@@ -548,6 +558,9 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if(js_ready_t) {
     // PebbleKit JS is ready! Safe to send messages
     s_js_ready = true;
+    if (s_js_ready && s_request_settings) {
+      prv_request_settings();
+    }
   }
 
   // Check for Clay settings data
@@ -1192,7 +1205,7 @@ static void init() {
   app_message_register_outbox_sent(outbox_sent_callback);
 
   // Open AppMessage
-  const int inbox_size = 640;
+  const int inbox_size = 768;
   const int outbox_size = 256;
   app_message_open(inbox_size, outbox_size);
 }

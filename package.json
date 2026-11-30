@@ -90,7 +90,8 @@
       "BatteryLowPercent",
       "BATTERY",
       "CHARGING",
-      "JSReady"
+      "JSReady",
+      "REQUEST_SETTINGS"
     ],
     "resources": {
       "media": [
