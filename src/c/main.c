@@ -537,6 +537,9 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   // Save previous values to detect actual changes
   bool prev_ShowSteps = settings.ShowSteps;
   bool prev_ShowHR = settings.ShowHR;
+  bool prev_ShowWeather = settings.ShowWeather;
+  bool prev_ShowSun = settings.ShowSun;
+  bool prev_ShowMoon = settings.ShowMoon;
   bool prev_ShowWatchBattery = settings.ShowWatchBattery;
   bool prev_ShowPhoneBattery = settings.ShowPhoneBattery;
   bool prev_AltDate = settings.AltDate;
@@ -739,7 +742,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       settings.WeatherIcon = settings.WeatherIcon + 9;
     }
   }
-  if (temp_tuple || temp_unit_tuple || condition_tuple) {
+  if (temp_tuple || temp_unit_tuple || condition_tuple || prev_ShowWeather != settings.ShowWeather) {
     update_weather();
   }
 
@@ -749,11 +752,15 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (sunrise_tuple && sunset_tuple) {
     settings.SunriseTime = (int)sunrise_tuple->value->int32;
     settings.SunsetTime = (int)sunset_tuple->value->int32;
+  }
+  if (sunrise_tuple || sunset_tuple || prev_ShowSun != settings.ShowSun) {
     update_sun();
   }
   Tuple *moon_tuple = dict_find(iterator, MESSAGE_KEY_MOONPHASE);
   if (moon_tuple) {
     settings.MoonPhase = (int)moon_tuple->value->int32;
+  }
+  if (moon_tuple || prev_ShowMoon != settings.ShowMoon) {
     update_moon();
   }
 

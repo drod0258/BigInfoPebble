@@ -10,6 +10,10 @@ var latestWeather = null;
 var latestBattery = null;
 var latestSun = null;
 var latestMoon = null;
+var weatherSubscription = null;
+var batterySubscription = null;
+var sunSubscription = null;
+var moonSubscription = null;
 
 // plugin helper functions
 function weatherConditionToCode(condition) {
@@ -140,7 +144,10 @@ function sendMoon() {
 
 // plugin subscription functions
 function subscribeToWeather() {
-  Pebble.subscribeToSource({
+  if (weatherSubscription) {
+    return;
+  }
+  weatherSubscription = Pebble.subscribeToSource({
     category: 'weather',
     item: 'location',
     properties: ['temperature', 'condition_code'],
@@ -209,7 +216,10 @@ function subscribeToWeather() {
 }
 
 function subscribeToBattery() {
-  Pebble.subscribeToSource({
+  if (batterySubscription) {
+    return;
+  }
+  batterySubscription = Pebble.subscribeToSource({
     category: 'phone',
     item: 'phone_state',
     properties: ['battery_level'],
@@ -242,6 +252,9 @@ function subscribeToBattery() {
 }
 
 function subscribeToSun() {
+  if (sunSubscription) {
+    return;
+  }
   // find a plugin that provides sun timestamps
   var sourcePriority = [
     { category: 'astronomy', item: 'sun' },
@@ -289,7 +302,7 @@ function subscribeToSun() {
   console.log('Using ' + selectedSource.plugin.name + "'s " + selectedSource.category + '/' + selectedSource.item + ' for sun data');
   
   // subscribe to selected sun plugin
-  Pebble.subscribeToSource({
+  sunSubscription = Pebble.subscribeToSource({
     category: selectedSource.category,
     item: selectedSource.item,
     plugin: selectedSource.plugin.uuid,
@@ -361,6 +374,9 @@ function subscribeToSun() {
 }
 
 function subscribeToMoon() {
+  if (moonSubscription) {
+    return;
+  }
   // find a plugin that provides moon illumination and phase
   var sourcePriority = [
     { category: 'astronomy', item: 'moon' },
@@ -402,7 +418,7 @@ function subscribeToMoon() {
   console.log('Using ' + selectedSource.plugin.name + "'s " + selectedSource.category + '/' + selectedSource.item + ' for moon data');
   
   // subscribe to selected moon plugin
-  Pebble.subscribeToSource({
+  moonSubscription = Pebble.subscribeToSource({
     category: selectedSource.category,
     item: selectedSource.item,
     plugin: selectedSource.plugin.uuid,
@@ -457,18 +473,71 @@ function subscribeToMoon() {
 }
 // end plugins
 
+function settingEnabled(settings, key) {
+  return settings[key] === true || settings[key] === 1;
+}
+
+function syncSubscriptions(settings) {
+  var weatherEnabled = settingEnabled(settings, 'ShowWeather');
+  var batteryEnabled = settingEnabled(settings, 'ShowPhoneBattery');
+  var sunEnabled = settingEnabled(settings, 'ShowSun') ||
+    settingEnabled(settings, 'NightTheme');
+  var moonEnabled = settingEnabled(settings, 'ShowMoon');
+
+  if (weatherEnabled) {
+    subscribeToWeather();
+  } else if (weatherSubscription) {
+    weatherSubscription.unsubscribe();
+    weatherSubscription = null;
+  }
+
+  if (batteryEnabled) {
+    subscribeToBattery();
+  } else if (batterySubscription) {
+    batterySubscription.unsubscribe();
+    batterySubscription = null;
+  }
+
+  if (sunEnabled) {
+    subscribeToSun();
+  } else if (sunSubscription) {
+    sunSubscription.unsubscribe();
+    sunSubscription = null;
+  }
+
+  if (moonEnabled) {
+    subscribeToMoon();
+  } else if (moonSubscription) {
+    moonSubscription.unsubscribe();
+    moonSubscription = null;
+  }
+}
+
+function readClaySettings() {
+  try {
+    return JSON.parse(localStorage.getItem('clay-settings')) || {};
+  } catch (err) {
+    console.log('Could not read Clay settings: ' + err);
+    return {};
+  }
+}
+
 // Listen for when the watchface is opened
 Pebble.addEventListener('ready',
   function(e) {
     console.log('PebbleKit JS ready!');
     Pebble.sendAppMessage({'JSReady': 1}); // Update s_js_ready on watch
-    // Get the initial data
-    subscribeToWeather();
-    subscribeToBattery();
-    subscribeToSun();
-    subscribeToMoon();
+    syncSubscriptions(readClaySettings());
   }
 );
+
+// Reconcile plugin subscriptions after Clay saves settings.
+Pebble.addEventListener('webviewclosed', function(e) {
+  if (e && e.response) {
+    // Clay's built-in handler persists the response before this listener runs.
+    syncSubscriptions(readClaySettings());
+  }
+});
 
 // Listen for when an AppMessage is received
 Pebble.addEventListener('appmessage',
