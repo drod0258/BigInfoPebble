@@ -561,6 +561,8 @@ function sendSavedClaySettings() {
   }
   collectSettings(clayConfig);
   var settings = Clay.prepareSettingsForAppMessage(currentSettings);
+  // Distinguish the settings reply from the JSReady startup handshake.
+  settings.JSReady = 2;
   Pebble.sendAppMessage(settings,
     function() {
       console.log('Saved settings sent to watch!');

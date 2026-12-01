@@ -229,11 +229,11 @@ static char* moon_phase[] ={
 
 // Request phone-side Clay settings
 static void prv_request_settings() {
+  s_request_settings = false;
   DictionaryIterator *iter;
   app_message_outbox_begin(&iter);
   dict_write_uint8(iter, MESSAGE_KEY_REQUEST_SETTINGS, 1);
   app_message_outbox_send();
-  s_request_settings = false;
 }
 
 // Save settings to persistent storage
@@ -553,6 +553,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   bool prev_ShowWatchBattery = settings.ShowWatchBattery;
   bool prev_ShowPhoneBattery = settings.ShowPhoneBattery;
   bool prev_AltDate = settings.AltDate;
+  bool settings_received = false;
 
   Tuple *js_ready_t = dict_find(iterator, MESSAGE_KEY_JSReady);
   if(js_ready_t) {
@@ -560,6 +561,10 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     s_js_ready = true;
     if (s_js_ready && s_request_settings) {
       prv_request_settings();
+    }
+    if (js_ready_t->value->int32 == 2) {
+      // The phone uses JSReady=2 to mark its saved-settings reply.
+      settings_received = true;
     }
   }
 
@@ -802,7 +807,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     show_date_t || show_date2_t || alt_date_t || show_steps_t || show_hr_t || 
     show_weather_t || show_sun_t || show_moon_t || battery_mid_percent_t || battery_low_percent_t || 
     show_phone_battery_t || show_watch_battery_t || periodic_sound_t || 
-    bluetooth_sound_t || bluetooth_icon_t || js_ready_t) {
+    bluetooth_sound_t || bluetooth_icon_t || settings_received) {
     
     // resize battery layers if watch or phone battery was toggled
     if ((prev_ShowWatchBattery != settings.ShowWatchBattery) || (prev_ShowPhoneBattery != settings.ShowPhoneBattery)) {
