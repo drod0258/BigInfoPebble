@@ -20,16 +20,6 @@ module.exports = [
       },
       {
         "type": "color",
-        "messageKey": "BacklightColorDay",
-        "label": "Backglight Color",
-        "defaultValue": "0xFFAA55",
-        "sunlight": false,
-        "layout": "COLOR",
-        "description": "Set backlight to BLACK to use the system default",
-        "capabilities": ["PLATFORM_EMERY"]
-      },
-      {
-        "type": "color",
         "messageKey": "BackgroundColorDay",
         "label": "Background Color",
         "defaultValue": "0xFFFFFF",
@@ -133,16 +123,6 @@ module.exports = [
         "messageKey": "NightTheme",
         "label": "Enable Night Theme After Sunset",
         "defaultValue": false
-      },
-      {
-        "type": "color",
-        "messageKey": "BacklightColorNight",
-        "label": "Night Backglight Color",
-        "defaultValue": "0xFF5500",
-        "sunlight": false,
-        "layout": "COLOR",
-        "description": "Set backlight to BLACK to use the system default",
-        "capabilities": ["PLATFORM_EMERY"]
       },
       {
         "type": "color",
@@ -315,48 +295,6 @@ module.exports = [
         "messageKey": "ShowWeather",
         "label": "Show Weather",
         "defaultValue": false
-      },
-      {
-        "type": "toggle",
-        "messageKey": "TemperatureUnit",
-        "label": "Use Fahrenheit",
-        "defaultValue": false
-      },
-      {
-        "type": "slider",
-        "messageKey": "WeatherInterval",
-        "label": "Weather Update Interval (hours)",
-        "defaultValue": 3,
-        "min": 1,
-        "max": 6,
-        "step": 1
-      },
-      {
-        "type": "input",
-        "messageKey": "Latitude",
-        "defaultValue": "",
-        "label": "Manual Location - Latitude",
-        "attributes": {
-          "placeholder": "eg: 40.7127 (leave blank to use GPS)",
-          "type": "number",
-          "min": "-90",
-          "max": "90",
-          "step": ".000001"
-        }
-      },
-      {
-        "type": "input",
-        "messageKey": "Longitude",
-        "defaultValue": "",
-        "label": "Manual Location - Longitude",
-        "description": "Leave both blank to use GPS location for weather & sun times",
-        "attributes": {
-          "placeholder": "eg: -74.0061 (leave blank to use GPS)",
-          "type": "number",
-          "min": "-180",
-          "max": "180",
-          "step": ".000001"
-        }
       }
     ]
   },
@@ -380,13 +318,6 @@ module.exports = [
         "defaultValue": false
       },
       {
-        "type": "toggle",
-        "messageKey": "ShowCharging",
-        "label": "Show Battery Charging Color",
-        "defaultValue": false,
-        "capabilities": ["COLOR"]
-      },
-      {
         "type": "slider",
         "messageKey": "BatteryMidPercent",
         "label": "Battery Mid Threshold",
@@ -408,20 +339,15 @@ module.exports = [
       },
       {
         "type": "text",
-        "defaultValue": "Hourly Notification"
-      },
-      {
-        "type": "toggle",
-        "messageKey": "PeriodicVibrate",
-        "label": "  - Vibrate",
-        "defaultValue": false
+        "defaultValue": "Hourly Notification",
+        "capabilities": ["SPEAKER"]
       },
       {
         "type": "toggle",
         "messageKey": "PeriodicSound",
         "label": "  - Sound",
         "defaultValue": false,
-        "capabilities": ["NOT_PLATFORM_APLITE", "NOT_PLATFORM_BASALT", "NOT_PLATFORM_CHALK", "NOT_PLATFORM_DIORITE", "NOT_PLATFORM_GABBRO"]
+        "capabilities": ["SPEAKER"]
       },
       {
         "type": "text",
@@ -435,27 +361,10 @@ module.exports = [
       },
       {
         "type": "toggle",
-        "messageKey": "BluetoothVibrate",
-        "label": "  - Vibrate",
-        "defaultValue": false
-      },
-      {
-        "type": "toggle",
         "messageKey": "BluetoothSound",
         "label": "  - Sound",
         "defaultValue": false,
-        "capabilities": ["NOT_PLATFORM_APLITE", "NOT_PLATFORM_BASALT", "NOT_PLATFORM_CHALK", "NOT_PLATFORM_DIORITE", "NOT_PLATFORM_GABBRO"]
-      },
-      {
-        "type": "slider",
-        "messageKey": "Volume",
-        "label": "Speaker Volume",
-        "description": "Set volume to `0` to use the system default",
-        "defaultValue": 50,
-        "min": 0,
-        "max": 100,
-        "step": 5,
-        "capabilities": ["NOT_PLATFORM_APLITE", "NOT_PLATFORM_BASALT", "NOT_PLATFORM_CHALK", "NOT_PLATFORM_DIORITE", "NOT_PLATFORM_GABBRO"]
+        "capabilities": ["SPEAKER"]
       }
     ]
   },

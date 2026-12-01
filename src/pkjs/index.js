@@ -5,384 +5,572 @@ var clayConfig = require('./config');
 // Initialize Clay
 var clay = new Clay(clayConfig);
 
-// Helper function for XMLHttpRequest
-var xhrRequest = function (url, type, callback) {
-  var xhr = new XMLHttpRequest();
-  xhr.onload = function () {
-    callback(this.responseText);
-  };
-  xhr.open(type, url);
-  xhr.send();
-};
+// plugin variables
+var latestWeather = null;
+var latestBattery = null;
+var latestSun = null;
+var latestMoon = null;
+var weatherSubscription = null;
+var batterySubscription = null;
+var sunSubscription = null;
+var moonSubscription = null;
 
-// Sun & Moon functions
-// shortcuts for easier to read formulas
-var PI   = Math.PI,
-    sin  = Math.sin,
-    cos  = Math.cos,
-    tan  = Math.tan,
-    asin = Math.asin,
-    atan = Math.atan2,
-    acos = Math.acos,
-    rad  = PI / 180;
-function rev(x) {
-  return x - Math.floor(x / 360.0) * 360.0;
+// plugin helper functions
+function weatherConditionToCode(condition) {
+  if (condition === "sun") return 0;
+  if (condition === "partly_cloudy") return 1;
+  if (condition === "cloudy") return 2;
+  if (condition === "light_rain") return 3;
+  if (condition === "heavy_rain") return 4;
+  if (condition === "light_snow") return 5;
+  if (condition === "heavy_snow") return 6;
+  if (condition === "rain_and_snow") return 7;
+  return 8; //unknown
 }
-// date/time constants and conversions
-var dayMs = 1000 * 60 * 60 * 24,
-    J1970 = 2440588,
-    J2000 = 2451545;
-function toDays(date) {
-  return (date.getTime() / dayMs) + J1970 - J2000;
-}
-// general calculations for position
-function getObliquity(d) {
-  return 23.4393 - 3.563e-7 * d;
-}
-function getRightAscension(l, b, o) {
-  return atan(sin(l) * cos(o) - tan(b) * sin(o), cos(l));
-}
-function getDeclination(l, b, o) {
-  return asin(sin(b) * cos(o) + cos(b) * sin(o) * sin(l));
-}
-// sun calculation
-var sunCalc = {
-  getTimes: function(date, lat, lon) {
-    var d = toDays(date);
-    // Mean anomaly, mean longitude, and obliquity
-    var M = rev(357.528 + 0.9856003 * d);
-    var L = rev(280.460 + 0.9856474 * d);
-    var obl = getObliquity(d);
-    // Ecliptic longitude
-    var lambda = rev(L + 1.915 * sin(M * rad) + 0.020 * sin(2 * M * rad));
-    // Right ascension and Declination
-    var ra = rev(atan(cos(obl * rad) * sin(lambda * rad), cos(lambda * rad)) / rad);
-    var dec = (asin(sin(obl * rad) * sin(lambda * rad)) / rad);
-    // Sidereal time at Greenwich
-    var GMST0 = rev(L + 180);
-    var UT_noon = (ra - GMST0 - lon) / 15.0;
-    while (UT_noon < 0) UT_noon += 24.0;
-    while (UT_noon >= 24) UT_noon -= 24.0;
-    // Hour angle for sunrise/sunset (altit = -0.833 for refraction + radius)
-    var altit = -0.8333;
-    var cos_h = (sin(altit * rad) - sin(lat * rad) * sin(dec * rad)) / (cos(lat * rad) * cos(dec * rad));
-    // Handle edge cases for polar regions
-    if (cos_h > 1.0) return { rise: null, set: null };  // Always below horizon
-    if (cos_h < -1.0) return { rise: null, set: null }; // Always above horizon
-    var h = (acos(cos_h) / rad) / 15.0;
-    return {
-      rise: this.dateFromUTCHours(date, UT_noon - h),
-      set: this.dateFromUTCHours(date, UT_noon + h)
-    };
-  },
 
-  dateFromUTCHours: function(baseDate, utHours) {
-    var d = new Date(baseDate);
-    d.setUTCHours(Math.floor(utHours));
-    d.setUTCMinutes(Math.floor((utHours * 60) % 60));
-    d.setUTCSeconds(Math.floor((utHours * 3600) % 60));
-    return d;
+function hasShape(source, property, shape) {
+  var shapes = source.properties && source.properties[property];
+  return shapes && shapes.indexOf(shape) !== -1;
+}
+
+function illuminationFraction(illumination) {
+  var value = illumination.value;
+  var min = illumination.min;
+  var max = illumination.max;
+  if (max > min) {
+    value = (value - min) / (max - min);
+  } else if (illumination.unit === '%' || value > 1) {
+    value /= 100;
   }
-};
-// moon calculations
-function getSunCoords(d) {
-  var M = rad * (357.5291 + 0.98560028 * d),
-      C = rad * (1.9148 * sin(M) + 0.02 * sin(2 * M) + 0.0003 * sin(3 * M)),
-      L = M + C + (rad * 102.9372) + PI;
-      obl = rad * 23.4393; // obliquity of the Earth
-  return {
-    dec: getDeclination(L, 0, obl),
-    ra: getRightAscension(L, 0, obl)
-  };
+  if (!isFinite(value) || value < 0 || value > 1) {
+    return null;
+  }
+  return value;
 }
-function getMoonCoords(d) { // geocentric ecliptic coordinates of the moon
-  var L = rad * (218.316 + 13.176396 * d), // ecliptic longitude
-      M = rad * (134.963 + 13.064993 * d), // mean anomaly
-      F = rad * (93.272 + 13.229350 * d),  // mean distance
-      l  = L + rad * 6.289 * sin(M), // longitude
-      b  = rad * 5.128 * sin(F),     // latitude
-      dt = 385001 - 20905 * cos(M);  // distance to the moon in km
-      obl = rad * 23.4393; // obliquity of the Earth
-  return {
-    ra: getRightAscension(l, b, obl),
-    dec: getDeclination(l, b, obl),
-    dist: dt
-  };
-}
-function getMoonIllumination(date) {
-  var d = toDays(date),
-      s = getSunCoords(d),
-      m = getMoonCoords(d),
-      sdist = 149598000,
-      phi = acos(sin(s.dec) * sin(m.dec) + cos(s.dec) * cos(m.dec) * cos(s.ra - m.ra)),
-      inc = atan(sdist * sin(phi), m.dist - sdist * cos(phi)),
-      angle = atan(cos(s.dec) * sin(s.ra - m.ra), sin(s.dec) * cos(m.dec) -
-              cos(s.dec) * sin(m.dec) * cos(s.ra - m.ra));
-  return {
-    fraction: (1 + cos(inc)) / 2,
-    phase: 0.5 + 0.5 * inc * (angle < 0 ? -1 : 1) / Math.PI,
-    angle: angle
-  };
-};
 
-function sunInfo (pos){
-  var lat = pos.coords.latitude;
-  var lon = pos.coords.longitude;
-  console.log("lat: " + lat);
-  console.log("lon: " + lon);
-  var d = new Date();
-  console.log("date: " + d);
-  var sun = sunCalc.getTimes(d, lat, lon);
-  var sunriseint = sun.rise.getHours() * 100 + sun.rise.getMinutes();
-  var sunsetint = sun.set.getHours() * 100 + sun.set.getMinutes();
-  console.log("sunriseint: " + sunriseint);
-  console.log("sunsetint: " + sunsetint);
-  var moon = getMoonIllumination(d);
-  var moonphase = Math.round(moon.phase * 28);
-  console.log("moonphase: " + moonphase);
-  var dictionary = {
-    "SUNRISE": sunriseint,
-    "SUNSET": sunsetint,
-    "MOONPHASE": moonphase,
-  };
-  Pebble.sendAppMessage(dictionary,
+function phaseDirectionFromText(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  var phase = text.toLowerCase().replace(/[_-]+/g, ' ');
+  if (phase.indexOf('new') !== -1) return 'new';
+  if (phase.indexOf('full') !== -1) return 'full';
+  if (phase.indexOf('waxing') !== -1 ||
+      phase.indexOf('first') !== -1) return 'waxing';
+  if (phase.indexOf('waning') !== -1 ||
+      phase.indexOf('third') !== -1 ||
+      phase.indexOf('last') !== -1) return 'waning';
+  return null;
+}
+
+function phaseIndexFromIllumination(illumination, phaseText) {
+  var direction = phaseDirectionFromText(phaseText.text);
+  var fraction = illuminationFraction(illumination);
+
+  // New and full are the endpoints where waxing/waning is ambiguous.
+  if (fraction === 0 || direction === 'new') return 0;
+  if (fraction === 1 || direction === 'full') return 14;
+  if (fraction === null || direction === null) {
+    return null;
+  }
+
+  // Illumination is symmetric, so phase text supplies the missing direction.
+  var phase = Math.acos(1 - 2 * fraction) / (2 * Math.PI);
+  if (direction === 'waning') {
+    phase = 1 - phase;
+  }
+  var index = Math.round(phase * 28);
+
+  // Keep non-endpoint phases out of the new/full moon icons after rounding.
+  if (direction === 'waning') {
+    return Math.max(15, Math.min(27, index));
+  }
+  return Math.max(1, Math.min(13, index));
+}
+
+// send data functions
+function sendWeather() {
+  if (!latestWeather) {
+    return;
+  }
+  Pebble.sendAppMessage(latestWeather,
     function(e) {
-      console.log('Suncalc stuff sent to Pebble successfully!');
+      console.log('Weather info sent!');
     },
     function(e) {
-      console.log('Error sending suncalc stuff to Pebble!');
+      console.log('Error sending weather info!');
     }
   );
 }
-// End Sun & Moon functions
-
-// battery functions
-function sendBatteryLevel(battery, reportInterval) {
-  var batteryLevel = Math.floor(battery.level * 100);
-  var batteryCharging = 0;
-  if (battery.charging) {
-    batteryCharging = 1;
+function sendBattery() {
+  if (!latestBattery) {
+    return;
   }
-  console.log('battery level: ' + batteryLevel);
-  console.log('battery charging: ' + batteryCharging);
-  var dictionary = {
-    "BATTERY": batteryLevel,
-    "CHARGING": batteryCharging
-  };
-  if (batteryLevel % reportInterval == 0) {
-    Pebble.sendAppMessage(dictionary,
-      function(e) {
-        console.log('Battery sent to Pebble successfully!');
-      },
-      function(e) {
-        console.log('Error sending battery to Pebble!');
-      }
-    );
+  Pebble.sendAppMessage(latestBattery,
+    function(e) {
+      console.log('Battery info sent!');
+    },
+    function(e) {
+      console.log('Error sending battery info!');
+    }
+  );
+}
+function sendSun() {
+  if (!latestSun) {
+    return;
   }
+  Pebble.sendAppMessage(latestSun,
+    function(e) {
+      console.log('Sun info sent!');
+    },
+    function(e) {
+      console.log('Error sending sun info!');
+    }
+  );
 }
-function batteryLevelSubscribe(battery) {
-  // Listen for changes in battery level
-  battery.addEventListener('levelchange', function() {
-    sendBatteryLevel(battery, 5);
-  }, false);
-  battery.addEventListener('chargingchange', function() {
-    sendBatteryLevel(battery, 1);
-  }, false);
-  // also send battery level immediately
-  sendBatteryLevel(battery, 1);
-}
-function batteryLevelUnsubscribe(battery) {
-  // Stop listening for changes in battery level
-  battery.removeEventListener('levelchange', function() {
-    sendBatteryLevel(battery, 5);
-  }, false);
-  battery.removeEventListener('chargingchange', function() {
-    sendBatteryLevel(battery, 1);
-  }, false);
-}
-function batteryStatusFailure() {
-  console.log("Error: Phone Battery function failed to resolve the BatteryManager object.");
-}
-function getBatteryInfo() {
-  // Test for old or new battery API
-  if (navigator.battery) {
-    console.log('Success: found navigator.battery API');
-    batteryLevelSubscribe(navigator.battery);
-  } else if (navigator.getBattery) {
-    console.log('Success: found navigator.getBattery API');
-    navigator.getBattery().then(function(newBattery) {
-      batteryLevelSubscribe(newBattery);
-    }, batteryStatusFailure);
-  } else {
-    console.log('Error: no phone battery API found');
+function sendMoon() {
+  if (!latestMoon) {
+    return;
   }
+  Pebble.sendAppMessage(latestMoon,
+    function(e) {
+      console.log('Moon info sent!');
+    },
+    function(e) {
+      console.log('Error sending Moon info!');
+    }
+  );
 }
-function stopBattery() {
-  // Test for old or new battery API
-  if (navigator.battery) {
-    console.log('Success: found navigator.battery API');
-    batteryLevelUnsubscribe(navigator.battery);
-  } else if (navigator.getBattery) {
-    console.log('Success: found navigator.getBattery API');
-    navigator.getBattery().then(function(newBattery) {
-      batteryLevelUnsubscribe(newBattery);
-    }, batteryStatusFailure);
-  } else {
-    console.log('Error: no phone battery API found');
+
+// plugin subscription functions
+function subscribeToWeather() {
+  if (weatherSubscription) {
+    return;
   }
-}
-// end battery functions
-
-// Convert Open-Meteo weather code to human-readable condition
-function weatherCodeToCondition(code) {
-  if (code === 0) return 0; //'Clear';
-  if (code <= 3) return  code; //'Cloudy';
-  if (code <= 48) return 4; //'Fog';
-  if (code <= 55) return 5; //'Drizzle';
-  if (code <= 57) return 6; //'Fz. Drizzle';
-  if (code <= 65) return 7; //'Rain';
-  if (code <= 67) return 8; //'Fz. Rain';
-  if (code <= 75) return 9; //'Snow';
-  if (code <= 77) return 10; //'Snow Grains';
-  if (code <= 82) return 11; //'Showers';
-  if (code <= 86) return 12; //'Snow Shwrs';
-  if (code === 95) return 13; //'T-Storm';
-  if (code <= 99) return 14; //'T-Storm';
-  return 15; //unknown
-}
-
-function weatherInfo(pos) {
-  var lat = pos.coords.latitude;
-  var lon = pos.coords.longitude;
-  console.log("lat: " + lat);
-  console.log("lon: " + lon);
-  // Construct Open-Meteo API URL
-  var url = 'https://api.open-meteo.com/v1/forecast?' +
-      'latitude=' + lat +
-      '&longitude=' + lon +
-      '&current=temperature_2m,weather_code,is_day' +
-      '&daily=sunrise,sunset&timezone=auto&forecast_days=1';
-
-  // Send request to Open-Meteo
-  xhrRequest(url, 'GET',
-    function(responseText) {
-      var json = JSON.parse(responseText);
-
-      // Temperature (already in Celsius)
-      var temperature = Math.round(json.current.temperature_2m);
-      console.log('Temperature is ' + temperature);
-
-      // Conditions from weather code
-      var conditions = 15 // default to "unknown" weather condition
-      conditions = weatherCodeToCondition(json.current.weather_code);
-      console.log('Conditions are ' + conditions);
-
-      // change condition based on day or night
-      var is_day = json.current.is_day;
-      console.log('Is it day: ' + is_day);
-      if (is_day === 0) {
-        conditions = conditions + 16;
-      }
-
-      // sun times                                                                                            
-      var sunriseParts = json.daily.sunrise[0].split('T')[1].split(':');                                                                   
-      var sunsetParts = json.daily.sunset[0].split('T')[1].split(':');                                                                     
-      var sunriseint = parseInt(sunriseParts[0]) * 100 + parseInt(sunriseParts[1]);                                                        
-      var sunsetint = parseInt(sunsetParts[0]) * 100 + parseInt(sunsetParts[1]);
-      console.log('sunrise: ' + sunriseint);
-      console.log('sunset: ' + sunsetint);
-
-      // Assemble dictionary
-      var dictionary = {
-        "TEMPERATURE": temperature,
-        "CONDITIONS": conditions,
-        "SUNRISE": sunriseint,
-        "SUNSET": sunsetint
-      };
-
-      // Send to Pebble
-      Pebble.sendAppMessage(dictionary,
-        function(e) {
-          console.log('Weather info sent to Pebble successfully!');
-        },
-        function(e) {
-          console.log('Error sending weather info to Pebble!');
+  weatherSubscription = Pebble.subscribeToSource({
+    category: 'weather',
+    item: 'location',
+    properties: ['temperature', 'condition_code'],
+    onData: function(update) {
+      var here = update.instances[0];
+      if (!here) {
+        console.log('Weather unavailable');
+        if (!latestWeather || 
+            latestWeather.TEMPERATURE !== 200 ||
+            latestWeather.CONDITION !== 8) {
+          latestWeather = {
+            'TEMPERATURE': 200,
+            'TEMPERATURE_UNIT': 0,
+            'CONDITION': 8
+          };
+          sendWeather();
         }
-      );
-    }
-  );
-}
+        return;
+      }
 
-function weatherError(err) {
-  console.log('Error requesting location!');
-  var dictionary = {
-    "CONDITIONS": 15 // send "unknown" weather code
-  };
-  // Send to Pebble
-  Pebble.sendAppMessage(dictionary,
-    function(e) {
-      console.log('Weather error sent to Pebble');
+      // Any property can be missing, so check before using it
+      var temperature = here.properties.temperature;
+      var condition = here.properties.condition_code;
+      if (!temperature || !temperature.numericValue ||
+          !condition || !condition.longText) {
+        console.log('Weather unavailable');
+        if (!latestWeather || 
+            latestWeather.TEMPERATURE !== 200 ||
+            latestWeather.CONDITION !== 8) {
+          latestWeather = {
+            'TEMPERATURE': 200,
+            'TEMPERATURE_UNIT': 0,
+            'CONDITION': 8
+          };
+          sendWeather();
+        }
+        return;
+      }
+      // useful debug logs showing source data format
+      //console.log('temperature: ' + JSON.stringify(temperature));
+      //console.log('condition: ' + JSON.stringify(condition));
+
+      if (temperature.numericValue.unit === "°C") {
+        var temperatureUnit = 0;
+      } else {
+        var temperatureUnit = 1;
+      }
+      var weatherCode = weatherConditionToCode(condition.longText.text);
+      if (!latestWeather || 
+          latestWeather.TEMPERATURE !== temperature.numericValue.value ||
+          latestWeather.TEMPERATURE_UNIT !== temperatureUnit ||
+          latestWeather.CONDITION !== weatherCode) {
+        latestWeather = {
+          'TEMPERATURE': temperature.numericValue.value,
+          'TEMPERATURE_UNIT': temperatureUnit,
+          'CONDITION': weatherCode
+        };
+        console.log(latestWeather);
+        sendWeather();
+      }
     },
-    function(e) {
-      console.log('Error sending weather error to Pebble!');
+    onError: function(err) {
+      console.log('Weather unavailable: ' + err.code + ' ' + err.message);
+      if (!latestWeather || 
+          latestWeather.TEMPERATURE !== 200 ||
+          latestWeather.CONDITION !== 8) {
+        latestWeather = {
+          'TEMPERATURE': 200,
+          'TEMPERATURE_UNIT': 0,
+          'CONDITION': 8
+        };
+        sendWeather();
+      }
+    }
+  });
+}
+
+function subscribeToBattery() {
+  if (batterySubscription) {
+    return;
+  }
+  batterySubscription = Pebble.subscribeToSource({
+    category: 'phone',
+    item: 'phone_state',
+    properties: ['battery_level'],
+    onData: function(update) {
+      var here = update.instances[0];
+      if (!here) {
+        console.log('Battery unavailable');
+        return;
+      }
+
+      // Any property can be missing, so check before using it
+      var battery_level = here.properties.battery_level;
+      if (!battery_level || !battery_level.numericValue) {
+        console.log('Battery unavailable');
+        return;
+      }
+      // useful debug logs showing source data format
+      //console.log('battery_level: ' + JSON.stringify(battery_level));
+
+      if (!latestBattery || latestBattery.BATTERY !== battery_level.numericValue.value) {
+        latestBattery = { 'BATTERY': battery_level.numericValue.value };
+        console.log(latestBattery);
+        sendBattery();
+      }
+    },
+    onError: function(err) {
+      console.log('Battery unavailable: ' + err.code + ' ' + err.message);
+    }
+  });
+}
+
+function subscribeToSun() {
+  if (sunSubscription) {
+    return;
+  }
+  // find a plugin that provides sun timestamps
+  var sourcePriority = [
+    { category: 'astronomy', item: 'sun' },
+    { category: 'weather', item: 'sun' },
+    { category: 'weather', item: 'location' }
+  ];
+  var availablePlugins = Pebble.enumeratePlugins() || [];
+  var selectedSource = null;
+  for (var i = 0; i < sourcePriority.length && !selectedSource; i++) {
+    var preferred = sourcePriority[i];
+    for (var j = 0; j < availablePlugins.length && !selectedSource; j++) {
+      var plugin = availablePlugins[j];
+      if (!plugin.uuid || !plugin.sources) {
+        continue;
+      }
+      for (var k = 0; k < plugin.sources.length; k++) {
+        var source = plugin.sources[k];
+        if (source.category === preferred.category &&
+            source.items && source.items.indexOf(preferred.item) !== -1 &&
+            hasShape(source, 'sunrise', 'timestamp') &&
+            hasShape(source, 'sunset', 'timestamp')) {
+          selectedSource = {
+            plugin: plugin,
+            category: preferred.category,
+            item: preferred.item
+          };
+          break;
+        }
+      }
+    }
+  }
+  if (!selectedSource) {
+    console.log('No compatible sun plugin found!');
+    if (!latestSun || 
+        latestSun.SUNRISE !== 0 ||
+        latestSun.SUNSET !== 2400) {
+      latestSun = {
+        'SUNRISE': 0,
+        'SUNSET': 2400
+      };
+      sendSun();
+    }
+    return;
+  }
+  console.log('Using ' + selectedSource.plugin.name + "'s " + selectedSource.category + '/' + selectedSource.item + ' for sun data');
+  
+  // subscribe to selected sun plugin
+  sunSubscription = Pebble.subscribeToSource({
+    category: selectedSource.category,
+    item: selectedSource.item,
+    plugin: selectedSource.plugin.uuid,
+    properties: ['sunrise', 'sunset'],
+    onData: function(update) {
+      var here = update.instances[0];
+      if (!here) {
+        console.log('Sun data unavailable');
+        if (!latestSun || 
+            latestSun.SUNRISE !== 0 ||
+            latestSun.SUNSET !== 2400) {
+          latestSun = {
+            'SUNRISE': 0,
+            'SUNSET': 2400
+          };
+          sendSun();
+        }
+        return;
+      }
+
+      // Any property can be missing, so check before using it
+      var sunrise = here.properties.sunrise
+      var sunset = here.properties.sunset
+      if (!sunrise || !sunrise.timestamp ||
+          !sunset || !sunset.timestamp) {
+        console.log('Sun data unavailable');
+        if (!latestSun || 
+            latestSun.SUNRISE !== 0 ||
+            latestSun.SUNSET !== 2400) {
+          latestSun = {
+            'SUNRISE': 0,
+            'SUNSET': 2400
+          };
+          sendSun();
+        }
+        return;
+      }
+      // useful debug logs showing source data format
+      //console.log('sunrise: ' + JSON.stringify(sunrise));
+      //console.log('sunset: ' + JSON.stringify(sunset));
+
+      // convert timestamps to HHMM format
+      // sunrise
+      var sunriseDate = new Date(sunrise.timestamp.value * 1000);
+      var sunriseHour = sunriseDate.getHours();
+      var sunriseMinute = sunriseDate.getMinutes();
+      var sunriseTime = sunriseHour * 100 + sunriseMinute;
+      // sunset
+      var sunsetDate = new Date(sunset.timestamp.value * 1000);
+      var sunsetHour = sunsetDate.getHours();
+      var sunsetMinute = sunsetDate.getMinutes();
+      var sunsetTime = sunsetHour * 100 + sunsetMinute;
+
+      if (!latestSun || 
+          latestSun.SUNRISE !== sunriseTime ||
+          latestSun.SUNSET !== sunsetTime) {
+        latestSun = {
+          'SUNRISE': sunriseTime,
+          'SUNSET': sunsetTime
+        };
+        console.log(latestSun);
+        sendSun();
+      }
+    },
+    onError: function(err) {
+      console.log('Sun data unavailable: ' + err.code + ' ' + err.message);
+      if (!latestSun || 
+          latestSun.SUNRISE !== 0 ||
+          latestSun.SUNSET !== 2400) {
+        latestSun = {
+          'SUNRISE': 0,
+          'SUNSET': 2400
+        };
+        sendSun();
+      }
+    }
+  });
+}
+
+function subscribeToMoon() {
+  if (moonSubscription) {
+    return;
+  }
+  // find a plugin that provides moon illumination and phase
+  var sourcePriority = [
+    { category: 'astronomy', item: 'moon' },
+    { category: 'weather', item: 'moon' }
+  ];
+  var availablePlugins = Pebble.enumeratePlugins() || [];
+  var selectedSource = null;
+  for (var i = 0; i < sourcePriority.length && !selectedSource; i++) {
+    var preferred = sourcePriority[i];
+    for (var j = 0; j < availablePlugins.length && !selectedSource; j++) {
+      var plugin = availablePlugins[j];
+      if (!plugin.uuid || !plugin.sources) {
+        continue;
+      }
+      for (var k = 0; k < plugin.sources.length; k++) {
+        var source = plugin.sources[k];
+        if (source.category === preferred.category &&
+            source.items && source.items.indexOf(preferred.item) !== -1 &&
+            hasShape(source, 'illumination', 'numericValue') &&
+            hasShape(source, 'phase', 'shortText')) {
+          selectedSource = {
+            plugin: plugin,
+            category: preferred.category,
+            item: preferred.item
+          };
+          break;
+        }
+      }
+    }
+  }
+  if (!selectedSource) {
+    console.log('No compatible moon plugin found!');
+    if (!latestMoon || latestMoon.MOONPHASE !== 29) {
+      latestMoon = { 'MOONPHASE': 29 };
+      sendMoon();
+    }
+    return;
+  }
+  console.log('Using ' + selectedSource.plugin.name + "'s " + selectedSource.category + '/' + selectedSource.item + ' for moon data');
+  
+  // subscribe to selected moon plugin
+  moonSubscription = Pebble.subscribeToSource({
+    category: selectedSource.category,
+    item: selectedSource.item,
+    plugin: selectedSource.plugin.uuid,
+    properties: ['illumination', 'phase'],
+    onData: function(update) {
+      var here = update.instances[0];
+      if (!here || !here.properties) {
+        console.log('Moon phase unavailable');
+        if (!latestMoon || latestMoon.MOONPHASE !== 29) {
+          latestMoon = { 'MOONPHASE': 29 };
+          sendMoon();
+        }
+        return;
+      }
+
+      // Any property can be missing, so check before using it
+      var phase = here.properties.phase;
+      var illumination = here.properties.illumination;
+      if (!phase || !phase.longText ||
+          !illumination || !illumination.numericValue) {
+        console.log('Moon phase unavailable');
+        if (!latestMoon || latestMoon.MOONPHASE !== 29) {
+          latestMoon = { 'MOONPHASE': 29 };
+          sendMoon();
+        }
+        return;
+      }
+      // useful debug logs showing source data format
+      //console.log('moon phase: ' + JSON.stringify(phase));
+      //console.log('moon illumination: ' + JSON.stringify(illumination));
+
+      // convert phase to an index (0-28; 0 = new, 14 = full)
+      var moonPhase = phaseIndexFromIllumination(illumination.numericValue, phase.longText);
+      if (moonPhase === null) {
+        console.log('Moon phase unavailable');
+        if (!latestMoon || latestMoon.MOONPHASE !== 29) {
+          latestMoon = { 'MOONPHASE': 29 };
+          sendMoon();
+        }
+        return;
+      }
+      if (!latestMoon || latestMoon.MOONPHASE !== moonPhase) {
+        latestMoon = { 'MOONPHASE': moonPhase };
+        console.log(latestMoon);
+        sendMoon();
+      }
+    },
+    onError: function(err) {
+      console.log('Moon data unavailable: ' + err.code + ' ' + err.message);
+      if (!latestMoon || latestMoon.MOONPHASE !== 29) {
+        latestMoon = { 'MOONPHASE': 29 };
+        sendMoon();
+      }
+    }
+  });
+}
+// end plugins
+
+function settingEnabled(settings, key) {
+  return settings[key] === true || settings[key] === 1;
+}
+
+function syncSubscriptions(settings) {
+  var weatherEnabled = settingEnabled(settings, 'ShowWeather');
+  var batteryEnabled = settingEnabled(settings, 'ShowPhoneBattery');
+  var sunEnabled = settingEnabled(settings, 'ShowSun') ||
+    settingEnabled(settings, 'NightTheme');
+  var moonEnabled = settingEnabled(settings, 'ShowMoon');
+
+  if (weatherEnabled) {
+    subscribeToWeather();
+  } else if (weatherSubscription) {
+    weatherSubscription.unsubscribe();
+    weatherSubscription = null;
+  }
+
+  if (batteryEnabled) {
+    subscribeToBattery();
+  } else if (batterySubscription) {
+    batterySubscription.unsubscribe();
+    batterySubscription = null;
+  }
+
+  if (sunEnabled) {
+    subscribeToSun();
+  } else if (sunSubscription) {
+    sunSubscription.unsubscribe();
+    sunSubscription = null;
+  }
+
+  if (moonEnabled) {
+    subscribeToMoon();
+  } else if (moonSubscription) {
+    moonSubscription.unsubscribe();
+    moonSubscription = null;
+  }
+}
+
+function readClaySettings() {
+  try {
+    return JSON.parse(localStorage.getItem('clay-settings')) || {};
+  } catch (err) {
+    console.log('Could not read Clay settings: ' + err);
+    return {};
+  }
+}
+
+function sendSavedClaySettings() {
+  var savedSettings = readClaySettings();
+  var currentSettings = {};
+  function collectSettings(items) {
+    items.forEach(function(item) {
+      if (item.messageKey &&
+          Object.prototype.hasOwnProperty.call(savedSettings, item.messageKey)) {
+        currentSettings[item.messageKey] = savedSettings[item.messageKey];
+      }
+      if (item.items) {
+        collectSettings(item.items);
+      }
+    });
+  }
+  collectSettings(clayConfig);
+  var settings = Clay.prepareSettingsForAppMessage(currentSettings);
+  // Distinguish the settings reply from the JSReady startup handshake.
+  settings.JSReady = 2;
+  Pebble.sendAppMessage(settings,
+    function() {
+      console.log('Saved settings sent to watch!');
+    },
+    function(error) {
+      console.log('Failed to send saved settings to watch: ' + JSON.stringify(error));
     }
   );
-}
-
-function locationError(err) {
-  console.log('Error requesting location!');
-}
-
-function getWeatherInfo() {
-  if (localStorage.getItem('manualCoordinates') == 1) {
-    const mockPosition = {
-      coords: {
-        latitude: (localStorage.getItem('Latitude') / 1000000),
-        longitude: (localStorage.getItem('Longitude') / 1000000),
-        altitude: null,
-        accuracy: 100,
-        altitudeAccuracy: null,
-        heading: null,
-        speed: null
-      },
-      timestamp: Date.now()
-    };
-    console.log('Using manual coordinates for weather info');
-    weatherInfo(mockPosition);
-  } else {
-    console.log('Using GPS for weather info');
-    navigator.geolocation.getCurrentPosition(
-      weatherInfo,
-      weatherError,
-      { timeout: 15000, maximumAge: 60000 }
-    );
-  }
-}
-
-function getSunInfo() {
-  if (localStorage.getItem('manualCoordinates') == 1) {
-    const mockPosition = {
-      coords: {
-        latitude: (localStorage.getItem('Latitude') / 1000000),
-        longitude: (localStorage.getItem('Longitude') / 1000000),
-        altitude: null,
-        accuracy: 100,
-        altitudeAccuracy: null,
-        heading: null,
-        speed: null
-      },
-      timestamp: Date.now()
-    };
-    console.log('Using manual coordinates for sun info');
-    sunInfo(mockPosition);
-  } else {
-    console.log('Using GPS for sun info');
-    navigator.geolocation.getCurrentPosition(
-      sunInfo,
-      locationError,
-      { timeout: 15000, maximumAge: 60000 }
-    );
-  }
 }
 
 // Listen for when the watchface is opened
@@ -390,61 +578,28 @@ Pebble.addEventListener('ready',
   function(e) {
     console.log('PebbleKit JS ready!');
     Pebble.sendAppMessage({'JSReady': 1}); // Update s_js_ready on watch
-    // Get the initial data
-    //getSunInfo();
-    //getWeatherInfo();
-    if (localStorage.getItem('phoneBatteryEnabled') == 1) {
-      getBatteryInfo();
-    }
+    syncSubscriptions(readClaySettings());
   }
 );
+
+// Reconcile plugin subscriptions after Clay saves settings.
+Pebble.addEventListener('webviewclosed', function(e) {
+  if (e && e.response) {
+    // Clay's built-in handler persists the response before this listener runs.
+    syncSubscriptions(readClaySettings());
+  }
+});
 
 // Listen for when an AppMessage is received
 Pebble.addEventListener('appmessage',
   function(e) {
     console.log('AppMessage received!');
     var dict = e.payload;
-
-    // Check for manual coordinates
-    if (dict.hasOwnProperty('Latitude') && dict.hasOwnProperty('Longitude')) {
-      console.log('manual coordinates recieved');
-      var lat = dict['Latitude'];
-      var lon = dict['Longitude'];
-      // If BOTH fields have content and are not just empty strings save to localStorage
-      if (lat !== "" && lon !== "" && lat !== undefined && lon !== undefined) {
-        var manualCoordinates = 1;
-        localStorage.setItem('Latitude', lat);
-        localStorage.setItem('Longitude', lon);
-        console.log('latitude: ' + (lat / 1000000));
-        console.log('longitude: ' + (lon / 1000000));
-      } else {
-        var manualCoordinates = 0;
-        localStorage.removeItem('Latitude');
-        localStorage.removeItem('Longitude');
-        console.log('manual coordinates disabled');
-      }
-      localStorage.setItem('manualCoordinates', manualCoordinates);
-    }
-
-    // Check if this is a sun info refresh request
-    if (dict['REQUEST_SUN']) {
-      getSunInfo();
-    }
-    // Check if this is a weather refresh request
-    if (dict['REQUEST_WEATHER']) {
-      getWeatherInfo();
-    }
-    // Check if this is a battery refresh request
-    if (dict['REQUEST_BATTERY']) {
-      var batteryToggle = 1;
-      localStorage.setItem('phoneBatteryEnabled', batteryToggle);
-      getBatteryInfo();
-    }
-    // Check if this is a battery unsubscribe request
-    if (dict['UNSUBSCRIBE_BATTERY']) {
-      var batteryToggle = 0;
-      localStorage.setItem('phoneBatteryEnabled', batteryToggle);
-      stopBattery();
+    
+    // Check if this is a settings refresh request
+    if (dict['REQUEST_SETTINGS']) {
+      console.log('Watch requested saved settings');
+      sendSavedClaySettings();
     }
   }
 );

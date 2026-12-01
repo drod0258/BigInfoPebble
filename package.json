@@ -1,7 +1,7 @@
 {
   "name": "BigInfo",
   "author": "drod",
-  "version": "2.3.1",
+  "version": "3.0.0",
   "keywords": [
     "weather",
     "moon",
@@ -16,7 +16,7 @@
     "font"
   ],
   "dependencies": {
-    "@rebble/clay": "^1.0.8"
+    "@rebble/clay": "^1.1.0"
   },
   "pebble": {
     "displayName": "BigInfo",
@@ -41,7 +41,6 @@
     ],
     "messageKeys": [
       "NightTheme",
-      "BacklightColorDay",
       "BackgroundColorDay",
       "TextColorDay",
       "TimeColorDay",
@@ -55,7 +54,6 @@
       "BatteryFullColorDay",
       "BatteryMidColorDay",
       "BatteryLowColorDay",
-      "BacklightColorNight",
       "BackgroundColorNight",
       "TextColorNight",
       "TimeColorNight",
@@ -69,41 +67,31 @@
       "BatteryFullColorNight",
       "BatteryMidColorNight",
       "BatteryLowColorNight",
-      "ShowWeather",
-      "TemperatureUnit",
-      "WeatherInterval",
-      "TEMPERATURE",
-      "CONDITIONS",
-      "REQUEST_WEATHER",
-      "REQUEST_SUN",
-      "SUNRISE",
-      "SUNSET",
-      "MOONPHASE",
       "ShowDate",
       "ShowDate2",
       "AltDate",
       "ShowSteps",
       "ShowHR",
+      "ShowWeather",
+      "TEMPERATURE",
+      "TEMPERATURE_UNIT",
+      "CONDITION",
       "ShowSun",
+      "SUNRISE",
+      "SUNSET",
       "ShowMoon",
-      "PeriodicVibrate",
+      "MOONPHASE",
       "PeriodicSound",
-      "BluetoothVibrate",
       "BluetoothSound",
       "BluetoothIcon",
-      "Volume",
       "ShowWatchBattery",
       "ShowPhoneBattery",
-      "REQUEST_BATTERY",
-      "UNSUBSCRIBE_BATTERY",
-      "BATTERY",
-      "CHARGING",
       "BatteryMidPercent",
       "BatteryLowPercent",
-      "ShowCharging",
-      "Latitude",
-      "Longitude",
-      "JSReady"
+      "BATTERY",
+      "CHARGING",
+      "JSReady",
+      "REQUEST_SETTINGS"
     ],
     "resources": {
       "media": [
@@ -154,6 +142,18 @@
           ]
         }
       ]
-    }
+    },
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show your local weather, sunrise and sunset times",
+        "required": false
+      },
+      {
+        "name": "Health",
+        "reason": "To show steps and HR on the watchface",
+        "required": false
+      }
+    ]
   }
 }

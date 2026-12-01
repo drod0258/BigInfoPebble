@@ -6,7 +6,6 @@
 // Define our settings struct
 typedef struct ClaySettings {
   // user settings
-  int BacklightColor;
   GColor BackgroundColor;
   GColor TimeColor;
   GColor DateColor;
@@ -21,8 +20,6 @@ typedef struct ClaySettings {
   GColor BatteryLowColor;
   int BatteryMidPercent;
   int BatteryLowPercent;
-  bool ShowCharging;
-  int BacklightColorDay;
   GColor BackgroundColorDay;
   GColor TextColorDay;
   GColor TimeColorDay;
@@ -36,7 +33,6 @@ typedef struct ClaySettings {
   GColor BatteryFullColorDay;
   GColor BatteryMidColorDay;
   GColor BatteryLowColorDay;
-  int BacklightColorNight;
   GColor BackgroundColorNight;
   GColor TextColorNight;
   GColor TimeColorNight;
@@ -52,8 +48,6 @@ typedef struct ClaySettings {
   GColor BatteryLowColorNight;
   bool NightTheme;
   bool ShowWeather;
-  bool TemperatureUnit;
-  int WeatherInterval;
   bool ShowDate;
   bool ShowDate2;
   bool AltDate;
@@ -63,35 +57,25 @@ typedef struct ClaySettings {
   bool ShowMoon;
   bool ShowWatchBattery;
   bool ShowPhoneBattery;
-  bool PeriodicVibrate;
   bool PeriodicSound;
-  bool BluetoothVibrate;
   bool BluetoothSound;
   bool BluetoothIcon;
-  int Volume;
-  int Latitude;
-  int Longitude;
   // storage
   bool IsDay;
-  bool ManualCoordinates;
   int SunriseTime;
   int SunsetTime;
   int MoonPhase;
   int WeatherTemp;
+  bool WeatherUnit;
   int WeatherIcon;
   int PhoneBattery;
   bool PhoneCharging;
-  bool requestSun;
-  bool requestWeather;
-  bool requestBattery;
-  bool unsibscribeBattery;
-  bool updateCoordinates;
-  bool requestJS;
 } ClaySettings;
 
 // An instance of the struct
 static ClaySettings settings;
 static bool s_js_ready;
+static bool s_request_settings;
 
 static Window *s_main_window;
 static TextLayer *s_time_layer;
@@ -124,7 +108,6 @@ static Layer *s_window_layer;
 // Set default settings
 static void prv_default_settings() {
   // user settings
-  settings.BacklightColorDay = 0xFFAA55;
   settings.BackgroundColorDay = GColorWhite;
   settings.TextColorDay = GColorBlack;
   settings.TimeColorDay = GColorBlack;
@@ -138,7 +121,6 @@ static void prv_default_settings() {
   settings.BatteryFullColorDay = GColorGreen;
   settings.BatteryMidColorDay = GColorChromeYellow;
   settings.BatteryLowColorDay = GColorRed;
-  settings.BacklightColorNight = 0xFF5500;
   settings.BackgroundColorNight = GColorBlack;
   settings.TextColorNight = GColorWhite;
   settings.TimeColorNight = GColorWhite;
@@ -152,7 +134,6 @@ static void prv_default_settings() {
   settings.BatteryFullColorNight = GColorGreen;
   settings.BatteryMidColorNight = GColorChromeYellow;
   settings.BatteryLowColorNight = GColorRed;
-  settings.BacklightColor = settings.BacklightColorDay;
   settings.BackgroundColor = settings.BackgroundColorDay;
   settings.TimeColor = settings.TimeColorDay;
   settings.DateColor = settings.DateColorDay;
@@ -167,77 +148,51 @@ static void prv_default_settings() {
   settings.BatteryLowColor = settings.BatteryLowColorDay;
   settings.BatteryMidPercent = 40;
   settings.BatteryLowPercent = 20;
-  settings.ShowCharging = false;
   settings.NightTheme = false;
   settings.ShowDate = false;
   settings.ShowDate2 = false;
   settings.AltDate = false;
   settings.ShowWeather = false;
-  settings.TemperatureUnit = false;
-  settings.WeatherInterval = 3;
   settings.ShowSteps = false;
   settings.ShowHR = false;
   settings.ShowSun = false;
   settings.ShowMoon = false;
   settings.ShowWatchBattery = true;
   settings.ShowPhoneBattery = false;
-  settings.PeriodicVibrate = false;
   settings.PeriodicSound = false;
-  settings.BluetoothVibrate = false;
   settings.BluetoothSound = false;
   settings.BluetoothIcon = true;
-  settings.Volume = 50;
   // storage
   settings.IsDay=false;
-  settings.ManualCoordinates=false;
-  settings.SunriseTime=1;
-  settings.SunsetTime=2359;
+  settings.SunriseTime=0;
+  settings.SunsetTime=2400;
   settings.MoonPhase=29;
-  settings.WeatherTemp=-99;
-  settings.WeatherIcon=15;
+  settings.WeatherTemp=200;
+  settings.WeatherUnit = false;
+  settings.WeatherIcon=8;
   settings.PhoneBattery=0;
   settings.PhoneCharging=false;
-  settings.requestSun=false;
-  settings.requestWeather=false;
-  settings.requestBattery=false;
-  settings.unsibscribeBattery=false;
-  settings.updateCoordinates=false;
-  settings.requestJS=false;
 }
 
-static char* weather_conditions[] = {
+static char* weather_condition[] = {
   "\U0000f00d", //  0  "wi_day_clear"
-  "\U0000f00c", //  1  "wi_day_sunny_overcast"
-  "\U0000f002", //  2  "wi_day_cloudy"
-  "\U0000f041", //  3  "wi_cloud"
-  "\U0000f014", //  4  "wi_fog"
-  "\U0000f01c", //  5  "wi_sprinkle"
-  "\U0000f0b5", //  6  "wi_sleet"
-  "\U0000f019", //  7  "wi_rain"
-  "\U0000f017", //  8  "wi_rain_mix"
-  "\U0000f064", //  9  "wi_snow_wind"
-  "\U0000f01b", // 10  "wi_snow"
-  "\U0000f01a", // 11  "wi_showers"
-  "\U0000f01b", // 12  "wi_snow"
-  "\U0000f01e", // 13  "wi_thunderstorm"
-  "\U0000f01d", // 14  "wi_storm_showers"
-  "\U0000F07B", // 15  "unknown"
-  "\U0000f02e", // 16  "wi_night_clear"
-  "\U0000f081", // 17  "wi_night_alt_partly_cloudy"
-  "\U0000f086", // 18  "wi_night_alt_cloudy"
-  "\U0000f041", // 19  "wi_cloud"
-  "\U0000f014", // 20  "wi_fog"
-  "\U0000f01c", // 21  "wi_sprinkle"
-  "\U0000f0b5", // 22  "wi_sleet"
-  "\U0000f019", // 23  "wi_rain"
-  "\U0000f017", // 24  "wi_rain_mix"
-  "\U0000f064", // 25  "wi_snow_wind"
-  "\U0000f01b", // 26  "wi_snow"
-  "\U0000f01a", // 27  "wi_showers"
-  "\U0000f01b", // 28  "wi_snow"
-  "\U0000f01e", // 29  "wi_thunderstorm"
-  "\U0000f01d", // 30  "wi_storm_showers"
-  "\U0000F07B", // 31  "unknown"
+  "\U0000f002", //  1  "wi_day_cloudy"
+  "\U0000f041", //  2  "wi_cloud"
+  "\U0000f01a", //  3  "wi_showers"
+  "\U0000f019", //  4  "wi_rain"
+  "\U0000f01b", //  5  "wi_snow"
+  "\U0000f01b", //  6  "wi_snow"
+  "\U0000f017", //  7  "wi_rain_mix"
+  "\U0000F07B", //  8  "unknown"
+  "\U0000f02e", //  9  "wi_night_clear"
+  "\U0000f086", // 10  "wi_night_alt_cloudy"
+  "\U0000f041", // 11  "wi_cloud"
+  "\U0000f01a", // 12  "wi_showers"
+  "\U0000f019", // 13  "wi_rain"
+  "\U0000f01b", // 14  "wi_snow"
+  "\U0000f01b", // 15  "wi_snow"
+  "\U0000f017", // 16  "wi_rain_mix"
+  "\U0000F07B", // 17  "unknown"
 };
 static char* moon_phase[] ={
   "\U0000F095",//'wi-moon-new':0,
@@ -272,6 +227,15 @@ static char* moon_phase[] ={
   "\U0000F07B", // 'unknown': 29,
 };
 
+// Request phone-side Clay settings
+static void prv_request_settings() {
+  s_request_settings = false;
+  DictionaryIterator *iter;
+  app_message_outbox_begin(&iter);
+  dict_write_uint8(iter, MESSAGE_KEY_REQUEST_SETTINGS, 1);
+  app_message_outbox_send();
+}
+
 // Save settings to persistent storage
 static void prv_save_settings() {
   persist_write_data(SETTINGS_KEY, &settings, sizeof(settings));
@@ -281,14 +245,20 @@ static void prv_save_settings() {
 static void prv_load_settings() {
   // Set defaults first
   prv_default_settings();
-  // Then override with any saved values
-  persist_read_data(SETTINGS_KEY, &settings, sizeof(settings));
+  // Only read saved values when they match the current struct layout
+  if (persist_get_size(SETTINGS_KEY) == sizeof(settings)) {
+    persist_read_data(SETTINGS_KEY, &settings, sizeof(settings));
+  } else {
+    s_request_settings = true;
+    if (s_js_ready && s_request_settings) {
+      prv_request_settings();
+    }
+  }
 }
 
 // Apply settings to UI elements
 static void prv_update_display() {
   if (settings.NightTheme && !settings.IsDay) {
-    settings.BacklightColor = settings.BacklightColorNight;
     settings.BackgroundColor = settings.BackgroundColorNight;
     settings.TimeColor = PBL_IF_COLOR_ELSE(settings.TimeColorNight, settings.TextColorNight);
     settings.DateColor = PBL_IF_COLOR_ELSE(settings.DateColorNight, settings.TextColorNight);
@@ -303,7 +273,6 @@ static void prv_update_display() {
     settings.BatteryLowColor = PBL_IF_COLOR_ELSE(settings.BatteryLowColorNight, settings.TextColorNight);
   }
   else {
-    settings.BacklightColor = settings.BacklightColorDay;
     settings.BackgroundColor = settings.BackgroundColorDay;
     settings.TimeColor = PBL_IF_COLOR_ELSE(settings.TimeColorDay, settings.TextColorDay);
     settings.DateColor = PBL_IF_COLOR_ELSE(settings.DateColorDay, settings.TextColorDay);
@@ -317,15 +286,6 @@ static void prv_update_display() {
     settings.BatteryMidColor = PBL_IF_COLOR_ELSE(settings.BatteryMidColorDay, settings.TextColorDay);
     settings.BatteryLowColor = PBL_IF_COLOR_ELSE(settings.BatteryLowColorDay, settings.TextColorDay);
   }
-
-  #if defined(PBL_RGB_BACKLIGHT)
-    // If color is set to black use system default color, else set the backlight color
-    if (settings.BacklightColor == 0x000000) {
-      light_set_system_color();
-    } else {
-      light_set_color_rgb888(settings.BacklightColor);
-    }
-  #endif
 
   // Set background color
   window_set_background_color(s_main_window, settings.BackgroundColor);
@@ -409,14 +369,14 @@ static void update_date() {
 }
 
 static void update_weather() {
-  static char temperature_buffer[8];
-  if (settings.TemperatureUnit) {
-    snprintf(temperature_buffer, sizeof(temperature_buffer), "%d°F", settings.WeatherTemp);
+  static char temperature_buffer[16];
+  if (settings.WeatherTemp >= 200) {
+    snprintf(temperature_buffer, sizeof(temperature_buffer), "N/A");
   } else {
-    snprintf(temperature_buffer, sizeof(temperature_buffer), "%d°C", settings.WeatherTemp);
+    snprintf(temperature_buffer, sizeof(temperature_buffer), "%d%s", settings.WeatherTemp, settings.WeatherUnit ? "°F" : "°C");
   }
   text_layer_set_text(s_weather_layer, temperature_buffer);
-  text_layer_set_text(s_weather_icon_layer, weather_conditions[settings.WeatherIcon]);
+  text_layer_set_text(s_weather_icon_layer, weather_condition[settings.WeatherIcon]);
 }
 
 static void update_health() {
@@ -430,7 +390,9 @@ static void update_health() {
     int hundreds = (step_count % 1000)/100;
     if(thousands > 0) {
       snprintf(s_steps_buffer, sizeof(s_steps_buffer), "%d.%d%s", thousands, hundreds, "k");
-    } else {
+    } else if (step_count == 0) {
+      snprintf(s_steps_buffer, sizeof(s_steps_buffer), "N/A");
+    }else {
       snprintf(s_steps_buffer, sizeof(s_steps_buffer), "%d", step_count);
     }
     if (settings.ShowHR && (PBL_DISPLAY_HEIGHT >= 228)) {
@@ -449,7 +411,11 @@ static void update_health() {
   // only show HR on small screens if steps are not shown
   if (settings.ShowHR && (!settings.ShowSteps || PBL_DISPLAY_HEIGHT >= 228)) {
     int hr = (int)health_service_peek_current_value(HealthMetricHeartRateBPM);
-    snprintf(s_hr_buffer, sizeof(s_hr_buffer), "%d", hr);
+    if (hr == 0) {
+      snprintf(s_hr_buffer, sizeof(s_hr_buffer), "N/A");
+    } else {
+      snprintf(s_hr_buffer, sizeof(s_hr_buffer), "%d", hr);
+    }
   } else {
     snprintf(s_hr_buffer, sizeof(s_hr_buffer), "%s", "");
   }
@@ -460,101 +426,35 @@ static void update_health() {
 static void update_sun() {
   static char sunrise_buffer[6];
   static char sunset_buffer[6];
-  int sunriseHour = (settings.SunriseTime / 100);
-  int sunriseMinute = (settings.SunriseTime % 100);
-  int sunsetHour = (settings.SunsetTime / 100);
-  int sunsetMinute = (settings.SunsetTime % 100);
-  if (!clock_is_24h_style()) {
-    if (sunriseHour > 12) {
-      sunriseHour -= 12;
-    } else if (sunriseHour == 0) {
-      sunriseHour = 12;
+  if (settings.SunsetTime >= 2400) {
+    snprintf(sunrise_buffer, sizeof(sunrise_buffer), "N/A");
+    snprintf(sunset_buffer, sizeof(sunset_buffer), "N/A");
+  } else {
+    int sunriseHour = (settings.SunriseTime / 100);
+    int sunriseMinute = (settings.SunriseTime % 100);
+    int sunsetHour = (settings.SunsetTime / 100);
+    int sunsetMinute = (settings.SunsetTime % 100);
+    if (!clock_is_24h_style()) {
+      if (sunriseHour > 12) {
+        sunriseHour -= 12;
+      } else if (sunriseHour == 0) {
+        sunriseHour = 12;
+      }
+      if (sunsetHour > 12) {
+        sunsetHour -= 12;
+      } else if (sunsetHour == 0) {
+        sunsetHour = 12;
+      }
     }
-    if (sunsetHour > 12) {
-      sunsetHour -= 12;
-    } else if (sunsetHour == 0) {
-      sunsetHour = 12;
-    }
+    snprintf(sunrise_buffer, sizeof(sunrise_buffer), clock_is_24h_style() ? "%02d:%02d" : "%d:%02d", sunriseHour, sunriseMinute);
+    snprintf(sunset_buffer, sizeof(sunset_buffer), clock_is_24h_style() ? "%02d:%02d" : "%d:%02d", sunsetHour, sunsetMinute);
   }
-  snprintf(sunrise_buffer, sizeof(sunrise_buffer), clock_is_24h_style() ? "%02d:%02d" : "%d:%02d", sunriseHour, sunriseMinute);
-  snprintf(sunset_buffer, sizeof(sunset_buffer), clock_is_24h_style() ? "%02d:%02d" : "%d:%02d", sunsetHour, sunsetMinute);
   text_layer_set_text(s_sunrise_layer, sunrise_buffer);
   text_layer_set_text(s_sunset_layer, sunset_buffer);
 }
 
 static void update_moon() {
   text_layer_set_text(s_moon_layer, moon_phase[settings.MoonPhase]);
-}
-
-int parse_coordinates(char *coor_str) {
-  char *dot = strchr(coor_str, '.');
-  int whole_part = 0;
-  int frac_part = 0;
-  
-  if (dot) {
-    // Null-terminate at the dot to isolate the whole number
-    *dot = '\0';
-    whole_part = atoi(coor_str);
-    
-    // Move to the character after the dot
-    char *fractional_string = dot + 1;
-    int len = strlen(fractional_string);
-    frac_part = atoi(fractional_string);
-    
-    // Scale the fractional part to 6 decimal places
-    // e.g., if ".5" it becomes 500000. If ".5074" it becomes 507400
-    for (int i = len; i < 6; i++) {
-      frac_part *= 10;
-    }
-    // If the fractional part was longer than 6, truncate it
-    for (int i = len; i > 6; i--) {
-      frac_part /= 10;
-    }
-  } else {
-    // No decimal point found
-    whole_part = atoi(coor_str);
-  }
-
-  // Combine them (handling negative coordinates like -74.00)
-  if (whole_part < 0 || coor_str[0] == '-') {
-    return (whole_part * 1000000) - frac_part;
-  } else {
-    return (whole_part * 1000000) + frac_part;
-  }
-}
-
-static void request_js() {
-  DictionaryIterator *iter;
-  app_message_outbox_begin(&iter);
-  if (settings.requestSun) {
-    dict_write_uint8(iter, MESSAGE_KEY_REQUEST_SUN, 1);
-    settings.requestSun = false;
-  }
-  if (settings.requestWeather) {
-    dict_write_uint8(iter, MESSAGE_KEY_REQUEST_WEATHER, 1);
-    settings.requestWeather = false;
-  }
-  if (settings.requestBattery) {
-    dict_write_uint8(iter, MESSAGE_KEY_REQUEST_BATTERY, 1);
-    settings.requestBattery = false;
-  }
-  if (settings.unsibscribeBattery) {
-    dict_write_uint8(iter, MESSAGE_KEY_UNSUBSCRIBE_BATTERY, 1);
-    settings.unsibscribeBattery = false;
-  }
-  if (settings.updateCoordinates) {
-    // Send scaled int if coordinates are set, otherwise send empty string
-    if (settings.ManualCoordinates) {
-      dict_write_int32(iter, MESSAGE_KEY_Latitude, settings.Latitude);
-      dict_write_int32(iter, MESSAGE_KEY_Longitude, settings.Longitude);
-    } else {
-      dict_write_cstring(iter, MESSAGE_KEY_Latitude, "");
-      dict_write_cstring(iter, MESSAGE_KEY_Longitude, "");
-    }
-    settings.updateCoordinates = false;
-  }
-  settings.requestJS=false;
-  app_message_outbox_send();
 }
 
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
@@ -567,38 +467,16 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   // run every hour
   if (tick_time->tm_min % 60 == 0) {
     update_date();
-    if (settings.PeriodicVibrate) {
-      vibes_double_pulse();
-    }
     #if defined(PBL_SPEAKER)
       if (settings.PeriodicSound) {
         static const SpeakerNote s_single_beep_sine[] = {
-          { .midi_note = 108, .waveform = SpeakerWaveformSine,  .duration_ms = 150 },
+          { .midi_note = 0,   .waveform = SpeakerWaveformSine,  .duration_ms = 100 },
+          { .midi_note = 108, .waveform = SpeakerWaveformSine,  .duration_ms = 125 },
           { .midi_note = 0,   .waveform = SpeakerWaveformSine,  .duration_ms = 100 }
         };
-        speaker_play_notes(s_single_beep_sine, ARRAY_LENGTH(s_single_beep_sine), settings.Volume);
+        speaker_play_notes(s_single_beep_sine, ARRAY_LENGTH(s_single_beep_sine), 100);
       }
     #endif
-    // generate message request only if showing info and time matches interval
-    if (settings.ShowWeather || settings.ShowSun || settings.ShowMoon || settings.NightTheme) {
-      // Get weather update every 1-6 hours
-      if (settings.ShowWeather && tick_time->tm_hour % settings.WeatherInterval == 0) {
-        settings.requestWeather = true;
-      }
-      // Get sun & moon info every 24 hours
-      if ((settings.ShowSun || settings.ShowMoon || settings.NightTheme) && tick_time->tm_hour % 24 == 0) {
-        settings.requestSun = true;
-      }
-      if (settings.requestWeather || settings.requestSun) {
-        // request data only if currently connected to phone
-        if (connection_service_peek_pebble_app_connection()) {
-          request_js();
-        } else {
-          settings.requestJS=true;
-          prv_save_settings();
-        }
-      }
-    }
   }
 }
 
@@ -620,7 +498,7 @@ static void battery_update_proc(Layer *layer, GContext *ctx, int battery_level, 
 
   // Choose color based on battery level
   GColor bar_color;
-  if (settings.ShowCharging && is_charging) {
+  if (is_charging) {
     bar_color = settings.BatteryChargingColor;
   } else if (battery_level <= settings.BatteryLowPercent) {
     bar_color = settings.BatteryLowColor;
@@ -649,18 +527,16 @@ static void bluetooth_callback(bool connected) {
   layer_set_hidden(text_layer_get_layer(s_bt_icon_layer), ((connected && settings.BluetoothIcon) || !settings.BluetoothIcon));
   if (!connected) {
     //phone was disconnected
-    if (settings.BluetoothVibrate) {
-      vibes_long_pulse();
-    }
     #if defined(PBL_SPEAKER)
       if (settings.BluetoothSound) {
         static const SpeakerNote s_double_beep_sawtooth[] = {
-          { .midi_note = 96, .waveform = SpeakerWaveformSawtooth,  .duration_ms = 150 },
           { .midi_note = 0,   .waveform = SpeakerWaveformSawtooth,  .duration_ms = 100 },
-          { .midi_note = 96, .waveform = SpeakerWaveformSawtooth,  .duration_ms = 150 },
+          { .midi_note = 96, .waveform = SpeakerWaveformSawtooth,  .duration_ms = 125 },
+          { .midi_note = 0,   .waveform = SpeakerWaveformSawtooth,  .duration_ms = 100 },
+          { .midi_note = 96, .waveform = SpeakerWaveformSawtooth,  .duration_ms = 125 },
           { .midi_note = 0,   .waveform = SpeakerWaveformSawtooth,  .duration_ms = 100 }
         };
-        speaker_play_notes(s_double_beep_sawtooth, ARRAY_LENGTH(s_double_beep_sawtooth), settings.Volume);
+        speaker_play_notes(s_double_beep_sawtooth, ARRAY_LENGTH(s_double_beep_sawtooth), 100);
       }
     #endif
   }
@@ -671,28 +547,28 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   // Save previous values to detect actual changes
   bool prev_ShowSteps = settings.ShowSteps;
   bool prev_ShowHR = settings.ShowHR;
+  bool prev_ShowWeather = settings.ShowWeather;
   bool prev_ShowSun = settings.ShowSun;
   bool prev_ShowMoon = settings.ShowMoon;
-  bool prev_NightTheme = settings.NightTheme;
-  bool prev_ShowWeather = settings.ShowWeather;
-  bool prev_TemperatureUnit = settings.TemperatureUnit;
   bool prev_ShowWatchBattery = settings.ShowWatchBattery;
   bool prev_ShowPhoneBattery = settings.ShowPhoneBattery;
   bool prev_AltDate = settings.AltDate;
-  int prev_Lat = settings.Latitude;
-  int prev_Lon = settings.Longitude;
+  bool settings_received = false;
 
   Tuple *js_ready_t = dict_find(iterator, MESSAGE_KEY_JSReady);
   if(js_ready_t) {
     // PebbleKit JS is ready! Safe to send messages
     s_js_ready = true;
+    if (s_js_ready && s_request_settings) {
+      prv_request_settings();
+    }
+    if (js_ready_t->value->int32 == 2) {
+      // The phone uses JSReady=2 to mark its saved-settings reply.
+      settings_received = true;
+    }
   }
 
   // Check for Clay settings data
-  Tuple *bl_color_day_t = dict_find(iterator, MESSAGE_KEY_BacklightColorDay);
-  if (bl_color_day_t) {
-    settings.BacklightColorDay = bl_color_day_t->value->int32;
-  }
   Tuple *bg_color_day_t = dict_find(iterator, MESSAGE_KEY_BackgroundColorDay);
   if (bg_color_day_t) {
     settings.BackgroundColorDay = GColorFromHEX(bg_color_day_t->value->int32);
@@ -744,10 +620,6 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   Tuple *battery_low_color_day_t = dict_find(iterator, MESSAGE_KEY_BatteryLowColorDay);
   if (battery_low_color_day_t) {
     settings.BatteryLowColorDay = GColorFromHEX(battery_low_color_day_t->value->int32);
-  }
-  Tuple *bl_color_night_t = dict_find(iterator, MESSAGE_KEY_BacklightColorNight);
-  if (bl_color_night_t) {
-    settings.BacklightColorNight = bl_color_night_t->value->int32;
   }
   Tuple *bg_color_night_t = dict_find(iterator, MESSAGE_KEY_BackgroundColorNight);
   if (bg_color_night_t) {
@@ -824,14 +696,6 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (show_weather_t) {
     settings.ShowWeather = show_weather_t->value->int32 == 1;
   }
-  Tuple *temp_unit_t = dict_find(iterator, MESSAGE_KEY_TemperatureUnit);
-  if (temp_unit_t) {
-    settings.TemperatureUnit = temp_unit_t->value->int32 == 1;
-  }
-  Tuple *weahter_interval_t = dict_find(iterator, MESSAGE_KEY_WeatherInterval);
-  if (weahter_interval_t) {
-    settings.WeatherInterval = (int)weahter_interval_t->value->int32;
-  }
   Tuple *show_steps_t = dict_find(iterator, MESSAGE_KEY_ShowSteps);
   if (show_steps_t) {
     settings.ShowSteps = show_steps_t->value->int32 == 1;
@@ -859,10 +723,6 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (show_phone_battery_t) {
     settings.ShowPhoneBattery = show_phone_battery_t->value->int32 == 1;
   }
-  Tuple *show_charging_t = dict_find(iterator, MESSAGE_KEY_ShowCharging);
-  if (show_charging_t) {
-    settings.ShowCharging = show_charging_t->value->int32 == 1;
-  }
   Tuple *battery_mid_percent_t = dict_find(iterator, MESSAGE_KEY_BatteryMidPercent);
   if (battery_mid_percent_t) {
     settings.BatteryMidPercent = (int)battery_mid_percent_t->value->int32;
@@ -871,17 +731,9 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (battery_low_percent_t) {
     settings.BatteryLowPercent = (int)battery_low_percent_t->value->int32;
   }
-  Tuple *periodic_vibrate_t = dict_find(iterator, MESSAGE_KEY_PeriodicVibrate);
-  if (periodic_vibrate_t) {
-    settings.PeriodicVibrate = periodic_vibrate_t->value->int32 == 1;
-  }
   Tuple *periodic_sound_t = dict_find(iterator, MESSAGE_KEY_PeriodicSound);
   if (periodic_sound_t) {
     settings.PeriodicSound = periodic_sound_t->value->int32 == 1;
-  }
-  Tuple *bluetooth_vibrate_t = dict_find(iterator, MESSAGE_KEY_BluetoothVibrate);
-  if (bluetooth_vibrate_t) {
-    settings.BluetoothVibrate = bluetooth_vibrate_t->value->int32 == 1;
   }
   Tuple *bluetooth_sound_t = dict_find(iterator, MESSAGE_KEY_BluetoothSound);
   if (bluetooth_sound_t) {
@@ -891,40 +743,24 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (bluetooth_icon_t) {
     settings.BluetoothIcon = bluetooth_icon_t->value->int32 == 1;
   }
-  Tuple *volume_t = dict_find(iterator, MESSAGE_KEY_Volume);
-  if (volume_t) {
-    settings.Volume = (int)volume_t->value->int32;
-  }
-
-  // check for manual coordinates
-  Tuple *man_lat_t = dict_find(iterator, MESSAGE_KEY_Latitude);
-  if (man_lat_t) {
-    settings.Latitude = parse_coordinates(man_lat_t->value->cstring);
-  }
-  Tuple *man_lon_t = dict_find(iterator, MESSAGE_KEY_Longitude);
-  if (man_lon_t) {
-    settings.Longitude = parse_coordinates(man_lon_t->value->cstring);
-  }
-  if (settings.Latitude && settings.Longitude && (strcmp(man_lat_t->value->cstring,"") != 0) && (strcmp(man_lon_t->value->cstring,"") != 0)) {
-    settings.ManualCoordinates = true;
-  } else {
-    settings.ManualCoordinates = false;
-  }
 
   // Check for weather data
   Tuple *temp_tuple = dict_find(iterator, MESSAGE_KEY_TEMPERATURE);
   if (temp_tuple) {
-    if (settings.TemperatureUnit) {
-      settings.WeatherTemp = ((int)temp_tuple->value->int32 * 9 / 5) + 32;
-    } else {
-      settings.WeatherTemp = (int)temp_tuple->value->int32;
+    settings.WeatherTemp = (int)temp_tuple->value->int32;
+  }
+  Tuple *temp_unit_tuple = dict_find(iterator, MESSAGE_KEY_TEMPERATURE_UNIT);
+  if (temp_unit_tuple) {
+    settings.WeatherUnit = temp_unit_tuple->value->int32 == 1;
+  }
+  Tuple *condition_tuple = dict_find(iterator, MESSAGE_KEY_CONDITION);
+  if (condition_tuple) {
+    settings.WeatherIcon = (int)condition_tuple->value->int32;
+    if (!settings.IsDay) {
+      settings.WeatherIcon = settings.WeatherIcon + 9;
     }
   }
-  Tuple *conditions_tuple = dict_find(iterator, MESSAGE_KEY_CONDITIONS);
-  if (conditions_tuple) {
-    settings.WeatherIcon = (int)conditions_tuple->value->int32;
-  }
-  if (temp_tuple || conditions_tuple) {
+  if (temp_tuple || temp_unit_tuple || condition_tuple || prev_ShowWeather != settings.ShowWeather) {
     update_weather();
   }
 
@@ -934,11 +770,15 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (sunrise_tuple && sunset_tuple) {
     settings.SunriseTime = (int)sunrise_tuple->value->int32;
     settings.SunsetTime = (int)sunset_tuple->value->int32;
+  }
+  if (sunrise_tuple || sunset_tuple || prev_ShowSun != settings.ShowSun) {
     update_sun();
   }
   Tuple *moon_tuple = dict_find(iterator, MESSAGE_KEY_MOONPHASE);
   if (moon_tuple) {
     settings.MoonPhase = (int)moon_tuple->value->int32;
+  }
+  if (moon_tuple || prev_ShowMoon != settings.ShowMoon) {
     update_moon();
   }
 
@@ -957,8 +797,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 
   // Save and apply if any settings were changed
   if (
-    bg_color_day_t || bg_color_night_t || night_theme_t || 
-    text_color_day_t || text_color_night_t || bl_color_day_t || bl_color_night_t ||
+    bg_color_day_t || bg_color_night_t || night_theme_t || text_color_day_t || text_color_night_t || 
     time_color_day_t || date_color_day_t || weather_color_day_t || health_color_day_t || 
     sun_color_day_t || moon_color_day_t || battery_outline_color_day_t || battery_charging_color_day_t || 
     battery_full_color_day_t || battery_mid_color_day_t || battery_low_color_day_t || 
@@ -966,10 +805,9 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     sun_color_night_t || moon_color_night_t || battery_outline_color_night_t || battery_charging_color_night_t || 
     battery_full_color_night_t || battery_mid_color_night_t || battery_low_color_night_t || 
     show_date_t || show_date2_t || alt_date_t || show_steps_t || show_hr_t || 
-    show_weather_t || temp_unit_t || weahter_interval_t || show_sun_t || show_moon_t || man_lat_t || man_lon_t || 
-    show_charging_t || battery_mid_percent_t || battery_low_percent_t || 
-    show_phone_battery_t || show_watch_battery_t || periodic_vibrate_t || periodic_sound_t || 
-    bluetooth_vibrate_t || bluetooth_sound_t || bluetooth_icon_t || volume_t || js_ready_t) {
+    show_weather_t || show_sun_t || show_moon_t || battery_mid_percent_t || battery_low_percent_t || 
+    show_phone_battery_t || show_watch_battery_t || periodic_sound_t || 
+    bluetooth_sound_t || bluetooth_icon_t || settings_received) {
     
     // resize battery layers if watch or phone battery was toggled
     if ((prev_ShowWatchBattery != settings.ShowWatchBattery) || (prev_ShowPhoneBattery != settings.ShowPhoneBattery)) {
@@ -1029,26 +867,11 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       layer_set_frame(text_layer_get_layer(s_health_layer), GRect(health_x, health_y, health_width, (info_height + 4)));
       layer_mark_dirty(text_layer_get_layer(s_health_layer));
     }
-    
+
     prv_save_settings();
     prv_update_display();
 
-    // Request data when a setting was changed
-    settings.updateCoordinates = (prev_Lat != settings.Latitude) ||
-                                 (prev_Lon != settings.Longitude);
-    settings.requestSun = settings.requestSun || 
-                          (!prev_ShowSun && settings.ShowSun) ||
-                          (!prev_ShowMoon && settings.ShowMoon) ||
-                          (!prev_NightTheme && settings.NightTheme) ||
-                          (settings.updateCoordinates && (settings.ShowSun || settings.ShowMoon || settings.NightTheme));
-    settings.requestWeather = settings.requestWeather || 
-                              (((prev_TemperatureUnit != settings.TemperatureUnit) || !prev_ShowWeather || settings.updateCoordinates) && settings.ShowWeather);
-    settings.requestBattery = (!prev_ShowPhoneBattery && settings.ShowPhoneBattery);
-    settings.unsibscribeBattery = (prev_ShowPhoneBattery && !settings.ShowPhoneBattery);
-    if (settings.requestSun || settings.requestWeather || settings.requestBattery || settings.unsibscribeBattery || settings.updateCoordinates) {
-      request_js();
-    }
-  } else if (temp_tuple || conditions_tuple || sunrise_tuple || sunset_tuple || moon_tuple || battery_tuple || charging_tuple) {
+  } else if (temp_tuple || condition_tuple || sunrise_tuple || sunset_tuple || moon_tuple || battery_tuple || charging_tuple) {
     prv_save_settings();
   }
 }
@@ -1387,7 +1210,7 @@ static void init() {
   app_message_register_outbox_sent(outbox_sent_callback);
 
   // Open AppMessage
-  const int inbox_size = 640;
+  const int inbox_size = 768;
   const int outbox_size = 256;
   app_message_open(inbox_size, outbox_size);
 }
